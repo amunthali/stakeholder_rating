@@ -1,0 +1,26 @@
+{% extends 'base.html' %}
+{% block title %}Thank You!{% endblock %}
+
+{% block extra_css %}
+.thankyou-card { max-width: 560px; margin: 4rem auto; text-align: center; }
+.checkmark { font-size: 4rem; color: #27ae60; animation: pop .4s cubic-bezier(.36,.07,.19,.97) both; }
+@keyframes pop { 0%{transform:scale(0)} 70%{transform:scale(1.15)} 100%{transform:scale(1)} }
+{% endblock %}
+
+{% block content %}
+<div class="thankyou-card">
+  <div class="card p-5">
+    <div class="checkmark mb-3"><i class="bi bi-check-circle-fill"></i></div>
+    <h2 class="fw-bold mb-2">Thank You!</h2>
+    <p class="text-muted lead mb-4">
+      Your feedback has been recorded. We truly appreciate your time 
+      and will use your insights to improve our products and services.
+    </p>
+    <div class="d-flex justify-content-center gap-3">
+      <a href="{% url 'landing' %}" class="btn btn-outline-primary">
+        <i class="bi bi-house me-2"></i>Back to Home
+      </a>
+    </div>
+  </div>
+</div>
+{% endblock %}

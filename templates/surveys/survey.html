@@ -1,0 +1,246 @@
+{% extends 'base.html' %}
+{% block title %}{{ event.name }} — Survey{% endblock %}
+
+{% block extra_css %}
+/* ── Progress ── */
+.survey-progress { position: sticky; top: 0; z-index: 100; background: #fff;
+                   padding: 12px 0; border-bottom: 1px solid #eee; margin-bottom: 2rem; }
+.progress { height: 8px; border-radius: 4px; }
+
+/* ── Section ── */
+.section-card { border-left: 4px solid #1a5276; margin-bottom: 2rem; }
+.section-title { color: #1a5276; font-size: 1.1rem; font-weight: 600; }
+
+/* ── Star Rating ── */
+.star-group { display: flex; gap: 8px; flex-wrap: wrap; }
+.star-group input[type=radio] { display: none; }
+.star-group label { font-size: 2rem; cursor: pointer; color: #ddd; transition: color .15s; }
+.star-group label:hover, .star-group label:hover ~ label { color: #f39c12; }
+.star-group input:checked ~ label { color: #ddd; }
+.star-group label:has(~ input:checked) { color: #f39c12; }
+/* Simpler approach: js handles this */
+.star-label { font-size: 2rem; cursor: pointer; color: #ccc; transition: color .15s, transform .1s; }
+.star-label:hover { transform: scale(1.15); }
+.star-label.active { color: #f39c12; }
+
+/* ── Likert ── */
+.likert-group { display: flex; gap: 6px; flex-wrap: wrap; }
+.likert-option { flex: 1; min-width: 60px; }
+.likert-option input { display: none; }
+.likert-option label { display: block; text-align: center; padding: 10px 4px; border: 2px solid #dee2e6;
+                       border-radius: 8px; cursor: pointer; font-size: 0.8rem; transition: all .2s; }
+.likert-option input:checked + label { background: #1a5276; color: #fff; border-color: #1a5276; }
+.likert-option label:hover { border-color: #1a5276; color: #1a5276; }
+
+/* ── NPS ── */
+.nps-group { display: flex; gap: 4px; flex-wrap: wrap; }
+.nps-option { flex: 1; min-width: 40px; max-width: 60px; }
+.nps-option input { display: none; }
+.nps-option label { display: block; text-align: center; padding: 10px 2px; border: 2px solid #dee2e6;
+                    border-radius: 8px; cursor: pointer; font-weight: 600; transition: all .2s; font-size: 0.9rem; }
+.nps-option input:checked + label { background: #1a5276; color: #fff; border-color: #1a5276; }
+.nps-option label:hover { border-color: #2980b9; color: #2980b9; }
+.nps-labels { display: flex; justify-content: space-between; font-size: 0.75rem; color: #6c757d; margin-top: 4px; }
+
+/* ── Choice ── */
+.choice-group { display: flex; flex-direction: column; gap: 8px; }
+.choice-option input { display: none; }
+.choice-option label { display: block; padding: 12px 16px; border: 2px solid #dee2e6;
+                       border-radius: 8px; cursor: pointer; transition: all .2s; }
+.choice-option input:checked + label { background: #e8f4fd; border-color: #2980b9; color: #1a5276; font-weight: 600; }
+.choice-option label:hover { border-color: #2980b9; }
+
+/* ── Respondent info ── */
+.info-card { background: linear-gradient(135deg, #e8f4fd, #fff); }
+{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-lg-8">
+
+    <!-- Event Header -->
+    <div class="text-center mb-4">
+      <h2 class="fw-bold">{{ event.name }}</h2>
+      {% if event.location %}
+        <p class="text-muted"><i class="bi bi-geo-alt me-1"></i>{{ event.location }}</p>
+      {% endif %}
+    </div>
+
+    <form method="post" id="surveyForm">
+      {% csrf_token %}
+
+      <!-- ── Respondent Info ── -->
+      <div class="card info-card mb-4">
+        <div class="card-body p-4">
+          <h5 class="fw-semibold mb-3">
+            <i class="bi bi-person-circle me-2 text-primary"></i>About You
+          </h5>
+          <div class="row g-3">
+            <div class="col-12">
+              <label class="form-label fw-medium">I am a... <span class="text-danger">*</span></label>
+              {{ info_form.stakeholder_type }}
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">Your Name <span class="text-muted">(optional)</span></label>
+              {{ info_form.name }}
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">Organisation <span class="text-muted">(optional)</span></label>
+              {{ info_form.organisation }}
+            </div>
+            <div class="col-12">
+              <label class="form-label">Email <span class="text-muted">(optional)</span></label>
+              {{ info_form.email }}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ── Survey Sections ── -->
+      {% for section in sections %}
+        <div class="card section-card mb-4">
+          <div class="card-header py-3">
+            <h5 class="section-title mb-0">
+              <i class="bi bi-clipboard-check me-2"></i>{{ section.title }}
+            </h5>
+          </div>
+          <div class="card-body p-4">
+            {% for question in section.questions.all %}
+              {% with field_name="q_"|add:question.id|stringformat:"s" %}
+              {% with field=survey|lookup_field:field_name %}
+              <div class="mb-4 question-block" id="question-{{ question.id }}">
+                <label class="form-label fw-medium mb-2">
+                  {{ forloop.counter }}. {{ question.text }}
+                  {% if question.is_required %}<span class="text-danger ms-1">*</span>{% endif %}
+                </label>
+
+                {% if question.question_type == 'star' %}
+                  <div class="star-group-wrapper" data-field="{{ field_name }}">
+                    <div class="d-flex gap-2 align-items-center star-display">
+                      {% for i in "12345" %}
+                        <span class="star-label" data-value="{{ forloop.counter }}">&#9733;</span>
+                      {% endfor %}
+                      <span class="ms-2 text-muted star-hint small"></span>
+                    </div>
+                    <input type="hidden" name="{{ field_name }}" id="{{ field_name }}" value="">
+                  </div>
+
+                {% elif question.question_type == 'likert' %}
+                  <div class="likert-group">
+                    {% for val, label in survey.fields|get_field_choices:field_name %}
+                      <div class="likert-option">
+                        <input type="radio" name="{{ field_name }}" id="{{ field_name }}_{{ val }}" value="{{ val }}"
+                               {% if question.is_required %}required{% endif %}>
+                        <label for="{{ field_name }}_{{ val }}">{{ val }}<br><small class="opacity-75">{{ label|slice:"5:" }}</small></label>
+                      </div>
+                    {% empty %}
+                      {% for val in "12345" %}
+                        <div class="likert-option">
+                          <input type="radio" name="{{ field_name }}" id="{{ field_name }}_{{ val }}" value="{{ val }}"
+                                 {% if question.is_required %}required{% endif %}>
+                          <label for="{{ field_name }}_{{ val }}">{{ val }}</label>
+                        </div>
+                      {% endfor %}
+                    {% endfor %}
+                  </div>
+                  <div class="d-flex justify-content-between text-muted" style="font-size:.75rem; margin-top:4px;">
+                    <span>Strongly Disagree</span><span>Strongly Agree</span>
+                  </div>
+
+                {% elif question.question_type == 'nps' %}
+                  <div class="nps-group">
+                    {% for i in "0123456789" %}
+                      <div class="nps-option">
+                        <input type="radio" name="{{ field_name }}" id="{{ field_name }}_{{ forloop.counter0 }}" 
+                               value="{{ forloop.counter0 }}" {% if question.is_required %}required{% endif %}>
+                        <label for="{{ field_name }}_{{ forloop.counter0 }}">{{ forloop.counter0 }}</label>
+                      </div>
+                    {% endfor %}
+                    <div class="nps-option">
+                      <input type="radio" name="{{ field_name }}" id="{{ field_name }}_10" value="10"
+                             {% if question.is_required %}required{% endif %}>
+                      <label for="{{ field_name }}_10">10</label>
+                    </div>
+                  </div>
+                  <div class="nps-labels">
+                    <span>Not at all likely</span><span>Extremely likely</span>
+                  </div>
+
+                {% elif question.question_type == 'text' %}
+                  <textarea name="{{ field_name }}" class="form-control" rows="3"
+                            placeholder="Share your thoughts..."
+                            {% if question.is_required %}required{% endif %}></textarea>
+
+                {% elif question.question_type == 'choice' %}
+                  <div class="choice-group">
+                    {% for choice in question.get_choices_list %}
+                      <div class="choice-option">
+                        <input type="radio" name="{{ field_name }}" id="{{ field_name }}_{{ forloop.counter }}"
+                               value="{{ choice }}" {% if question.is_required %}required{% endif %}>
+                        <label for="{{ field_name }}_{{ forloop.counter }}">{{ choice }}</label>
+                      </div>
+                    {% endfor %}
+                  </div>
+                {% endif %}
+
+              </div>
+              {% endwith %}
+              {% endwith %}
+            {% endfor %}
+          </div>
+        </div>
+      {% endfor %}
+
+      <!-- Submit -->
+      <div class="text-center mt-4">
+        <button type="submit" class="btn btn-primary btn-lg px-5" id="submitBtn">
+          <i class="bi bi-send-fill me-2"></i>Submit Feedback
+        </button>
+        <p class="text-muted small mt-2">Your response is anonymous and helps improve our services.</p>
+      </div>
+    </form>
+
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+// ── Star rating interactive ──
+document.querySelectorAll('.star-group-wrapper').forEach(wrapper => {
+  const stars = wrapper.querySelectorAll('.star-label');
+  const input = wrapper.querySelector('input[type=hidden]');
+  const hint = wrapper.querySelector('.star-hint');
+  const hints = ['', 'Poor', 'Fair', 'Good', 'Very Good', 'Excellent'];
+
+  stars.forEach((star, idx) => {
+    star.addEventListener('mouseenter', () => {
+      stars.forEach((s, i) => s.classList.toggle('active', i <= idx));
+      hint.textContent = hints[idx + 1];
+    });
+    star.addEventListener('click', () => {
+      input.value = idx + 1;
+      stars.forEach((s, i) => s.style.color = i <= idx ? '#f39c12' : '#ccc');
+      hint.textContent = hints[idx + 1];
+      hint.style.color = '#f39c12';
+    });
+  });
+
+  wrapper.addEventListener('mouseleave', () => {
+    const val = parseInt(input.value) || 0;
+    stars.forEach((s, i) => {
+      s.classList.remove('active');
+      s.style.color = i < val ? '#f39c12' : '#ccc';
+    });
+    hint.textContent = val ? hints[val] : '';
+  });
+});
+
+// ── Submit guard ──
+document.getElementById('surveyForm').addEventListener('submit', function(e) {
+  const btn = document.getElementById('submitBtn');
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Submitting...';
+});
+</script>
+{% endblock %}

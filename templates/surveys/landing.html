@@ -1,0 +1,83 @@
+{% extends 'base.html' %}
+{% block title %}Rate Us — Select an Event{% endblock %}
+
+{% block extra_css %}
+.hero { background: linear-gradient(135deg, #1a5276 0%, #2980b9 60%, #f39c12 100%);
+        color: white; border-radius: 16px; padding: 3rem 2rem; margin-bottom: 2rem; }
+.event-card { transition: transform .2s, box-shadow .2s; cursor: pointer; border-radius: 14px !important; }
+.event-card:hover { transform: translateY(-4px); box-shadow: 0 8px 32px rgba(26,82,118,0.18) !important; }
+.stakeholder-badges .badge { margin: 2px; font-size: 0.75rem; background: rgba(26,82,118,0.1);
+                             color: #1a5276; border: 1px solid rgba(26,82,118,0.2); }
+.date-chip { font-size: 0.8rem; background: #f0f8ff; border-radius: 20px; 
+             padding: 3px 12px; color: #1a5276; }
+{% endblock %}
+
+{% block content %}
+<!-- Hero -->
+<div class="hero text-center">
+  <div class="mb-3">
+    <i class="bi bi-star-fill" style="font-size:2.5rem; color:#f39c12;"></i>
+  </div>
+  <h1 class="fw-bold mb-2">Your Feedback Matters</h1>
+  <p class="lead mb-0 opacity-90">
+    Help us improve by rating our products and services at your event.
+    Your insights drive our university forward.
+  </p>
+</div>
+
+<!-- Stakeholder types -->
+<div class="text-center mb-4">
+  <p class="text-muted mb-2">Open to:</p>
+  <div class="stakeholder-badges">
+    {% for val, label in event.stakeholder_types %}
+      <span class="badge rounded-pill">{{ label }}</span>
+    {% endfor %}
+    <span class="badge rounded-pill">Alumni</span>
+    <span class="badge rounded-pill">Business</span>
+    <span class="badge rounded-pill">Industry</span>
+    <span class="badge rounded-pill">Community</span>
+    <span class="badge rounded-pill">Government</span>
+  </div>
+</div>
+
+<!-- Events grid -->
+{% if events %}
+  <h5 class="fw-semibold mb-3">
+    <i class="bi bi-calendar-event me-2 text-primary"></i>Active Events
+  </h5>
+  <div class="row g-4">
+    {% for event in events %}
+    <div class="col-md-6 col-lg-4">
+      <a href="{% url 'survey_form' event.slug %}" class="text-decoration-none">
+        <div class="card event-card h-100 p-3">
+          <div class="card-body">
+            <h5 class="card-title fw-bold text-dark">{{ event.name }}</h5>
+            {% if event.location %}
+              <p class="text-muted mb-2">
+                <i class="bi bi-geo-alt me-1"></i>{{ event.location }}
+              </p>
+            {% endif %}
+            {% if event.description %}
+              <p class="card-text text-secondary small mb-3">{{ event.description|truncatechars:100 }}</p>
+            {% endif %}
+            <span class="date-chip">
+              <i class="bi bi-calendar3 me-1"></i>{{ event.start_date }} — {{ event.end_date }}
+            </span>
+          </div>
+          <div class="card-footer bg-transparent border-0 pt-0">
+            <span class="btn btn-primary btn-sm w-100">
+              Start Survey <i class="bi bi-arrow-right ms-1"></i>
+            </span>
+          </div>
+        </div>
+      </a>
+    </div>
+    {% endfor %}
+  </div>
+{% else %}
+  <div class="text-center py-5">
+    <i class="bi bi-calendar-x text-muted" style="font-size:3rem;"></i>
+    <p class="text-muted mt-3">No active surveys at the moment. Please check back later.</p>
+  </div>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,415 @@
+{% extends 'base.html' %}
+{% block title %}Dashboard — {{ event.name }}{% endblock %}
+
+{% block extra_css %}
+/* ── Layout ── */
+.dash-sidebar { position: sticky; top: 70px; }
+.kpi-card { border-radius: 14px !important; overflow: hidden; }
+.kpi-icon { font-size: 2rem; opacity: .8; }
+.kpi-value { font-size: 2.4rem; font-weight: 700; line-height: 1; }
+.kpi-label { font-size: .8rem; text-transform: uppercase; letter-spacing: .08em; opacity: .8; }
+
+/* ── NPS ── */
+.nps-score { font-size: 3.5rem; font-weight: 800; }
+.nps-bar { height: 12px; border-radius: 6px; overflow: hidden; }
+.nps-promoters { background: #27ae60; }
+.nps-passives { background: #f39c12; }
+.nps-detractors { background: #e74c3c; }
+
+/* ── Satisfaction ── */
+.si-row { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+.si-label { min-width: 120px; font-size: .85rem; font-weight: 500; }
+.si-bar { flex: 1; height: 16px; border-radius: 8px; background: #eee; overflow: hidden; }
+.si-fill { height: 100%; border-radius: 8px; transition: width .6s ease; }
+.si-value { min-width: 48px; text-align: right; font-weight: 600; font-size: .9rem; }
+
+/* ── Charts ── */
+.chart-container { position: relative; height: 260px; }
+.chart-container-tall { position: relative; height: 320px; }
+
+/* ── Table ── */
+.q-table th { background: #f0f4f8; font-size: .8rem; text-transform: uppercase; letter-spacing: .06em; }
+.score-pill { padding: 2px 10px; border-radius: 20px; font-weight: 600; font-size: .85rem; }
+
+/* ── Event selector ── */
+.event-select { max-width: 280px; }
+{% endblock %}
+
+{% block content %}
+<!-- Top Bar -->
+<div class="d-flex flex-wrap align-items-center justify-content-between mb-4 gap-3">
+  <div>
+    <h4 class="fw-bold mb-0">{{ event.name }}</h4>
+    <small class="text-muted">
+      <i class="bi bi-geo-alt me-1"></i>{{ event.location|default:"" }}
+      &nbsp;|&nbsp; {{ event.start_date }} — {{ event.end_date }}
+    </small>
+  </div>
+  <div class="d-flex gap-2 align-items-center">
+    <!-- Event switcher -->
+    <select class="form-select event-select form-select-sm" onchange="window.location='/dashboard/'+this.value+'/'">
+      {% for e in all_events %}
+        <option value="{{ e.slug }}" {% if e.id == event.id %}selected{% endif %}>{{ e.name }}</option>
+      {% endfor %}
+    </select>
+    <a href="{% url 'export_csv' event.slug %}" class="btn btn-outline-primary btn-sm">
+      <i class="bi bi-download me-1"></i>Export CSV
+    </a>
+  </div>
+</div>
+
+<!-- ── KPI Row ── -->
+<div class="row g-3 mb-4">
+  <!-- Total Responses -->
+  <div class="col-6 col-lg-3">
+    <div class="card kpi-card text-white h-100" style="background: linear-gradient(135deg,#1a5276,#2980b9)">
+      <div class="card-body p-3">
+        <div class="kpi-icon"><i class="bi bi-people-fill"></i></div>
+        <div class="kpi-value mt-2">{{ overview.total_responses }}</div>
+        <div class="kpi-label mt-1">Total Responses</div>
+      </div>
+    </div>
+  </div>
+  <!-- Avg Score -->
+  <div class="col-6 col-lg-3">
+    <div class="card kpi-card text-white h-100" style="background: linear-gradient(135deg,#f39c12,#e67e22)">
+      <div class="card-body p-3">
+        <div class="kpi-icon"><i class="bi bi-star-fill"></i></div>
+        <div class="kpi-value mt-2">{{ overview.avg_score|default:"—" }}<span style="font-size:1.2rem">/5</span></div>
+        <div class="kpi-label mt-1">Avg Rating</div>
+      </div>
+    </div>
+  </div>
+  <!-- NPS -->
+  <div class="col-6 col-lg-3">
+    {% if nps.score is not None %}
+      {% if nps.score >= 50 %}
+        {% with bg="linear-gradient(135deg,#27ae60,#2ecc71)" %}
+      {% elif nps.score >= 0 %}
+        {% with bg="linear-gradient(135deg,#f39c12,#f1c40f)" %}
+      {% else %}
+        {% with bg="linear-gradient(135deg,#e74c3c,#c0392b)" %}
+      {% endif %}
+    {% endif %}
+    <div class="card kpi-card text-white h-100"
+         style="background: {% if nps.score is not None %}{% if nps.score >= 50 %}linear-gradient(135deg,#27ae60,#2ecc71){% elif nps.score >= 0 %}linear-gradient(135deg,#f39c12,#f1c40f){% else %}linear-gradient(135deg,#e74c3c,#c0392b){% endif %}{% else %}linear-gradient(135deg,#7f8c8d,#95a5a6){% endif %}">
+      <div class="card-body p-3">
+        <div class="kpi-icon"><i class="bi bi-heart-pulse-fill"></i></div>
+        <div class="kpi-value mt-2">{% if nps.score is not None %}{{ nps.score }}{% else %}—{% endif %}</div>
+        <div class="kpi-label mt-1">NPS Score</div>
+      </div>
+    </div>
+  </div>
+  <!-- Sections -->
+  <div class="col-6 col-lg-3">
+    <div class="card kpi-card text-white h-100" style="background: linear-gradient(135deg,#8e44ad,#9b59b6)">
+      <div class="card-body p-3">
+        <div class="kpi-icon"><i class="bi bi-grid-fill"></i></div>
+        <div class="kpi-value mt-2">{{ satisfaction_indices|length }}</div>
+        <div class="kpi-label mt-1">Sections Rated</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ── Row 2: Stakeholder Breakdown + Trend ── -->
+<div class="row g-4 mb-4">
+  <div class="col-lg-5">
+    <div class="card h-100">
+      <div class="card-header py-3">
+        <i class="bi bi-pie-chart-fill me-2 text-primary"></i><strong>Stakeholder Breakdown</strong>
+      </div>
+      <div class="card-body">
+        <div class="chart-container">
+          <canvas id="stakeholderChart"></canvas>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="col-lg-7">
+    <div class="card h-100">
+      <div class="card-header py-3">
+        <i class="bi bi-graph-up me-2 text-primary"></i><strong>Response Volume Over Time</strong>
+      </div>
+      <div class="card-body">
+        <div class="chart-container">
+          <canvas id="trendChart"></canvas>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ── Row 3: NPS Detail + Stakeholder Scores ── -->
+<div class="row g-4 mb-4">
+  <!-- NPS Detail -->
+  <div class="col-lg-4">
+    <div class="card h-100">
+      <div class="card-header py-3">
+        <i class="bi bi-heart-pulse me-2 text-primary"></i><strong>Net Promoter Score</strong>
+      </div>
+      <div class="card-body">
+        {% if nps.score is not None %}
+          <div class="text-center mb-3">
+            <div class="nps-score {% if nps.score >= 50 %}text-success{% elif nps.score >= 0 %}text-warning{% else %}text-danger{% endif %}">
+              {{ nps.score }}
+            </div>
+            <div class="text-muted small">
+              {% if nps.score >= 70 %}Excellent{% elif nps.score >= 50 %}Good{% elif nps.score >= 0 %}Needs Improvement{% else %}Critical{% endif %}
+            </div>
+          </div>
+          <!-- Bar -->
+          <div class="nps-bar d-flex mb-3">
+            <div class="nps-promoters" style="width:{{ nps.promoters_pct }}%"></div>
+            <div class="nps-passives" style="width:{{ nps.passives_pct }}%"></div>
+            <div class="nps-detractors" style="width:{{ nps.detractors_pct }}%"></div>
+          </div>
+          <div class="row text-center g-2">
+            <div class="col-4">
+              <div class="fw-bold text-success">{{ nps.promoters_pct }}%</div>
+              <small class="text-muted">Promoters</small>
+            </div>
+            <div class="col-4">
+              <div class="fw-bold text-warning">{{ nps.passives_pct }}%</div>
+              <small class="text-muted">Passives</small>
+            </div>
+            <div class="col-4">
+              <div class="fw-bold text-danger">{{ nps.detractors_pct }}%</div>
+              <small class="text-muted">Detractors</small>
+            </div>
+          </div>
+        {% else %}
+          <div class="text-center text-muted py-4">
+            <i class="bi bi-info-circle fs-3 d-block mb-2"></i>
+            No NPS questions in this survey
+          </div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+
+  <!-- Stakeholder Avg Scores -->
+  <div class="col-lg-8">
+    <div class="card h-100">
+      <div class="card-header py-3">
+        <i class="bi bi-bar-chart-fill me-2 text-primary"></i><strong>Average Score by Stakeholder</strong>
+      </div>
+      <div class="card-body">
+        <div class="chart-container">
+          <canvas id="stakeholderScoresChart"></canvas>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ── Row 4: Satisfaction Index ── -->
+{% if satisfaction_indices %}
+<div class="card mb-4">
+  <div class="card-header py-3">
+    <i class="bi bi-speedometer2 me-2 text-primary"></i>
+    <strong>Satisfaction Index by Section</strong>
+    <span class="badge bg-secondary ms-2 float-end">% of max possible</span>
+  </div>
+  <div class="card-body pt-4 pb-2">
+    <div class="row g-3 mb-4">
+      {% for si in satisfaction_indices %}
+        <div class="col-md-6 col-lg-4">
+          <div class="card border" style="border-radius:10px !important;">
+            <div class="card-body p-3">
+              <div class="d-flex justify-content-between mb-2">
+                <span class="fw-semibold">{{ si.section }}</span>
+                <span class="fw-bold {% if si.index >= 70 %}text-success{% elif si.index >= 50 %}text-warning{% else %}text-danger{% endif %}">
+                  {{ si.index }}%
+                </span>
+              </div>
+              <div class="progress" style="height:8px;">
+                <div class="progress-bar {% if si.index >= 70 %}bg-success{% elif si.index >= 50 %}bg-warning{% else %}bg-danger{% endif %}"
+                     style="width:{{ si.index }}%"></div>
+              </div>
+              <div class="text-muted" style="font-size:.75rem; margin-top:4px;">
+                Avg {{ si.avg }}/5 &nbsp;·&nbsp; {{ si.response_count }} answers
+              </div>
+            </div>
+          </div>
+        </div>
+      {% endfor %}
+    </div>
+    <!-- Radar chart -->
+    <div class="chart-container-tall" style="max-width:500px; margin:0 auto;">
+      <canvas id="siRadarChart"></canvas>
+    </div>
+  </div>
+</div>
+{% endif %}
+
+<!-- ── Row 5: Question Averages Table ── -->
+{% if question_averages %}
+<div class="card mb-4">
+  <div class="card-header py-3">
+    <i class="bi bi-table me-2 text-primary"></i><strong>Question-Level Performance</strong>
+  </div>
+  <div class="card-body p-0">
+    <div class="table-responsive">
+      <table class="table table-hover mb-0 q-table">
+        <thead>
+          <tr>
+            <th class="ps-4">Section</th>
+            <th>Question</th>
+            <th>Type</th>
+            <th class="text-center">Avg Score</th>
+            <th class="text-center">Responses</th>
+            <th class="text-center">Rating</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for qa in question_averages %}
+          <tr>
+            <td class="ps-4 text-muted small">{{ qa.section }}</td>
+            <td>{{ qa.question|truncatechars:60 }}</td>
+            <td><span class="badge bg-light text-dark">{{ qa.type }}</span></td>
+            <td class="text-center fw-bold">{{ qa.avg|default:"—" }}</td>
+            <td class="text-center text-muted">{{ qa.count }}</td>
+            <td class="text-center">
+              {% if qa.avg %}
+                {% if qa.avg >= 4 %}
+                  <span class="score-pill bg-success text-white">★ Excellent</span>
+                {% elif qa.avg >= 3 %}
+                  <span class="score-pill bg-warning text-dark">★ Good</span>
+                {% else %}
+                  <span class="score-pill bg-danger text-white">★ Poor</span>
+                {% endif %}
+              {% else %}—{% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endif %}
+
+{% endblock %}
+
+{% block extra_js %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<script>
+const palette = {
+  blue:   ['#2980b9','#3498db','#1a5276','#5dade2','#85c1e9'],
+  multi:  ['#2980b9','#27ae60','#f39c12','#8e44ad','#e74c3c','#16a085'],
+  green:  '#27ae60',
+  yellow: '#f39c12',
+  red:    '#e74c3c',
+};
+
+Chart.defaults.font.family = "'Inter', sans-serif";
+Chart.defaults.plugins.legend.labels.padding = 16;
+
+// ── Stakeholder Doughnut ──
+const stakeholderData = {{ stakeholder_json|safe }};
+new Chart(document.getElementById('stakeholderChart'), {
+  type: 'doughnut',
+  data: {
+    labels: stakeholderData.labels,
+    datasets: [{
+      data: stakeholderData.values,
+      backgroundColor: palette.multi,
+      borderWidth: 2,
+      borderColor: '#fff',
+    }]
+  },
+  options: {
+    responsive: true, maintainAspectRatio: false,
+    plugins: {
+      legend: { position: 'right' },
+      tooltip: { callbacks: { label: ctx => ` ${ctx.label}: ${ctx.raw} responses` } }
+    },
+    cutout: '60%',
+  }
+});
+
+// ── Response Trend Line ──
+const trendData = {{ trend_json|safe }};
+new Chart(document.getElementById('trendChart'), {
+  type: 'line',
+  data: {
+    labels: trendData.labels,
+    datasets: [{
+      label: 'Responses',
+      data: trendData.values,
+      borderColor: '#2980b9',
+      backgroundColor: 'rgba(41,128,185,0.1)',
+      fill: true,
+      tension: 0.4,
+      pointBackgroundColor: '#2980b9',
+      pointRadius: 4,
+    }]
+  },
+  options: {
+    responsive: true, maintainAspectRatio: false,
+    scales: {
+      y: { beginAtZero: true, ticks: { stepSize: 1 } },
+      x: { grid: { display: false } }
+    },
+    plugins: { legend: { display: false } }
+  }
+});
+
+// ── Stakeholder Scores Bar ──
+const ssData = {{ stakeholder_scores_json|safe }};
+if (ssData.labels.length > 0) {
+  new Chart(document.getElementById('stakeholderScoresChart'), {
+    type: 'bar',
+    data: {
+      labels: ssData.labels,
+      datasets: [{
+        label: 'Avg Score',
+        data: ssData.values,
+        backgroundColor: palette.multi,
+        borderRadius: 8,
+        borderSkipped: false,
+      }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      scales: {
+        y: { beginAtZero: true, max: 5, ticks: { stepSize: 1 } },
+        x: { grid: { display: false } }
+      },
+      plugins: { legend: { display: false } }
+    }
+  });
+}
+
+// ── Satisfaction Index Radar ──
+const siData = {{ si_json|safe }};
+if (siData.labels.length >= 2) {
+  new Chart(document.getElementById('siRadarChart'), {
+    type: 'radar',
+    data: {
+      labels: siData.labels,
+      datasets: [{
+        label: 'Satisfaction Index (%)',
+        data: siData.values,
+        backgroundColor: 'rgba(41,128,185,0.15)',
+        borderColor: '#2980b9',
+        pointBackgroundColor: '#2980b9',
+        pointRadius: 5,
+        borderWidth: 2,
+      }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      scales: {
+        r: {
+          beginAtZero: true, max: 100, min: 0,
+          ticks: { stepSize: 20, callback: v => v + '%' },
+        }
+      },
+      plugins: { legend: { display: false } }
+    }
+  });
+}
+</script>
+{% endblock %}
